@@ -40,7 +40,7 @@ export default defineConfig({
 })
 ```
 
-> **Note:** The leak report runs via [`onTestFinished`](https://vitest.dev/api/#ontestfinished), which fires after **all** `afterEach` hooks in every `sequence.hooks` mode — so cleanup performed by other setup files (Testing Library `cleanup()`, MSW `resetHandlers()`, …) always completes before the snapshot, regardless of the order of `setupFiles` (listing it first still matters for attributing code in your own `aroundEach` hooks; see [How it works](#how-it-works)). On 1.1.0 and earlier the report ran in a competing `afterEach`, so `vitest-leak-detector/setup` had to be listed **first** in `setupFiles` — still a fine default.
+> **Note:** The leak report runs via [`onTestFinished`](https://vitest.dev/api/hooks#ontestfinished), which fires after **all** `afterEach` hooks in every `sequence.hooks` mode — so cleanup performed by other setup files (Testing Library `cleanup()`, MSW `resetHandlers()`, …) always completes before the snapshot, regardless of the order of `setupFiles` (listing it first still matters for attributing code in your own `aroundEach` hooks; see [How it works](#how-it-works)). On 1.1.0 and earlier the report ran in a competing `afterEach`, so `vitest-leak-detector/setup` had to be listed **first** in `setupFiles` — still a fine default.
 
 ## How it works
 
@@ -70,6 +70,21 @@ Because Node emits `async_hooks` `destroy` events asynchronously, a resource cle
 | `FILEHANDLE` | ✅ | `fsPromises.open()` without `close()` — no stack trace available (created at an async boundary), identified by test name only |
 | `PROMISE` | ⚙️ opt-in | Noisy by default |
 | `ROOT`, `TickObject`, `TIMERWRAP`, `Immediate` | ❌ | Vitest internals — always ignored |
+
+## vs. Vitest's built-in `detectAsyncLeaks`
+
+Vitest 4.1+ ships a [`detectAsyncLeaks`](https://vitest.dev/config/detectasyncleaks) option. It answers a coarser question — *does this test file leave anything behind?* — while this package answers *which test leaked it?*
+
+| | `detectAsyncLeaks` | vitest-leak-detector |
+| --- | --- | --- |
+| Granularity | per test file | per test, including its hooks |
+| `it.concurrent` | — (one bucket per file) | each test attributed separately |
+| When checked | once, after the file finishes | after every test |
+| In-flight `fetch()` | not tracked | tracked (`FETCH`) |
+| Promises | always tracked | opt-in (`trackPromises`) |
+| Configuration | on / off | per-type toggles, `ignoreTypes`, `stackDepth` |
+
+The two are independent `async_hooks` consumers and can be enabled together.
 
 ## Configuration
 
