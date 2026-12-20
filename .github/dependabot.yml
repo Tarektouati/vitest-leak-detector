@@ -1,0 +1,37 @@
+version: 2
+
+updates:
+  # Covers the whole pnpm workspace (root + examples/*) through the root lockfile.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # @vitest/coverage-v8 is an exact peer of vitest, and vitest peers on
+      # vite: they must land together.
+      vitest:
+        patterns:
+          - vitest
+          - "@vitest/*"
+          - vite
+      minor-patch:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # TypeScript 7 (native compiler) ships no JS compiler API, which tsup's
+      # dts build needs.
+      - dependency-name: typescript
+        versions: [">=7"]
+      # Keep the Node typings on the engines.node floor (>=24).
+      - dependency-name: "@types/node"
+        versions: [">=25"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
