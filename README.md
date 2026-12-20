@@ -9,7 +9,7 @@ A zero-dependency Vitest plugin that detects async resource leaks between tests 
 ## Requirements
 
 - Node.js ≥ 24
-- Vitest ≥ 4.0.0
+- Vitest ≥ 4.1.0
 
 ## Runtime compatibility
 
@@ -40,11 +40,11 @@ export default defineConfig({
 })
 ```
 
-> **Note:** The leak report runs via [`onTestFinished`](https://vitest.dev/api/#ontestfinished), which fires after **all** `afterEach` hooks in every `sequence.hooks` mode — so cleanup performed by other setup files (Testing Library `cleanup()`, MSW `resetHandlers()`, …) always completes before the snapshot, regardless of the order of `setupFiles`. On 1.1.0 and earlier the report ran in a competing `afterEach`, so `vitest-leak-detector/setup` had to be listed **first** in `setupFiles` — still a fine default.
+> **Note:** The leak report runs via [`onTestFinished`](https://vitest.dev/api/#ontestfinished), which fires after **all** `afterEach` hooks in every `sequence.hooks` mode — so cleanup performed by other setup files (Testing Library `cleanup()`, MSW `resetHandlers()`, …) always completes before the snapshot, regardless of the order of `setupFiles` (listing it first still matters for attributing code in your own `aroundEach` hooks; see [How it works](#how-it-works)). On 1.1.0 and earlier the report ran in a competing `afterEach`, so `vitest-leak-detector/setup` had to be listed **first** in `setupFiles` — still a fine default.
 
 ## How it works
 
-The setup file runs in Vitest worker threads. It enables an `async_hooks` hook that tracks async resource lifecycles, but only between `beforeEach` and the end of each test (`onTestFinished`, after all `afterEach` hooks) — preventing Vitest's own internals from registering as false positives.
+The setup file runs in Vitest worker threads. It enables an `async_hooks` hook that tracks async resource lifecycles, but only while a test runs — from its `aroundEach` wrapper, before any `beforeEach` hook, to the end of the test (`onTestFinished`, after all `afterEach` hooks) — preventing Vitest's own internals from registering as false positives.
 
 Stack traces are captured at resource creation time (`init`), not at detection time, so you get useful call sites pointing to your test code.
 
@@ -52,7 +52,7 @@ At the end of each test, any resources that were created but not destroyed are w
 
 `fetch()` requests go through Node's bundled undici, which bypasses the `async_hooks` network types entirely. The detector tracks them separately via undici's [`diagnostics_channel`](https://nodejs.org/api/diagnostics_channel.html) events (`undici:request:create` / `undici:request:trailers` / `undici:request:error`) — still zero-dependency — and reports requests that are still in flight when a test ends as the synthetic `FETCH` type. Completed, failed, and aborted (`AbortSignal`) requests are not reported.
 
-Concurrent tests (`it.concurrent`, `describe.concurrent`) are supported: each test body runs inside its own [`AsyncLocalStorage`](https://nodejs.org/api/async_context.html) context, so resources created by interleaved test bodies are attributed to the right test. Resources created in user `beforeEach`/`afterEach` hooks fall outside that context and fall back to the most recently started test — exact for sequential tests, best-effort when hooks of concurrent tests interleave.
+Concurrent tests (`it.concurrent`, `describe.concurrent`) are supported: each test attempt runs inside its own [`AsyncLocalStorage`](https://nodejs.org/api/async_context.html) context, entered from an [`aroundEach`](https://vitest.dev/api/hooks#aroundeach) hook. Its `beforeEach`/`afterEach` hooks and its body all share that context, so resources created by interleaved tests are attributed to the right test. The only exception is setup code in a user `aroundEach` registered *before* the detector's; keep `vitest-leak-detector/setup` first in `setupFiles` so that code is attributed too.
 
 Because Node emits `async_hooks` `destroy` events asynchronously, a resource cleaned up during teardown (e.g. `clearTimeout` inside a React effect cleanup) may still look active at the exact moment the test ends. To avoid such false positives, the detector waits up to ~30ms after each test for queued `destroy` events to drain before reporting — this latency only applies when leak candidates exist. Additionally, handles are re-checked for liveness at report time: any handle that reports `hasRef() === false` (an `unref()`'d timer, or a handle that was already closed) or that has been garbage-collected is filtered out, since it no longer keeps the event loop alive. `FILEHANDLE` resources expose no `hasRef()` and never emit `destroy` on `close()`, so they are re-checked through their file descriptor instead: a closed handle's `fd` turns negative and is filtered out.
 
@@ -73,7 +73,7 @@ Because Node emits `async_hooks` `destroy` events asynchronously, a resource cle
 
 ## Configuration
 
-`configureLeakDetector` must be called **before the first test runs** — i.e. at the top of the same setup file, before any `import` side-effects that might trigger async resources. Options are read at `beforeEach`/report time, so calling this at module scope in the setup file is always safe.
+`configureLeakDetector` must be called **before the first test runs** — i.e. at the top of the same setup file, before any `import` side-effects that might trigger async resources. Options are read when each test starts and at report time, so calling this at module scope in the setup file is always safe.
 
 ```ts
 // vitest-setup.ts  ← referenced in setupFiles
