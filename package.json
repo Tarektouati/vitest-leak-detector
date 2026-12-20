@@ -41,10 +41,11 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "@vitest/coverage-v8": "^4.1.6",
+    "@vitest/coverage-v8": "^5.1.2",
     "tsup": "^8.0.0",
     "typescript": "^5.0.0",
-    "vitest": "^4.1.6"
+    "vite": "^8.0.13",
+    "vitest": "^5.1.2"
   },
   "keywords": [
     "vitest",
