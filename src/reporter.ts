@@ -1,4 +1,4 @@
-import type { Reporter } from 'vitest/reporters'
+import type { Reporter } from 'vitest/node'
 import { randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
