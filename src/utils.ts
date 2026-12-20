@@ -54,10 +54,17 @@ export function filterStack(rawStack: string, depth: number): string {
     .join('\n')
 }
 
+// A frame is locatable when it points at a source position (file:line:col).
+// This rejects native frames ("at new Promise (<anonymous>)") and V8's async
+// markers ("at async Promise.all (index 0)"), which are all that remains of
+// a stack once the test runner's own frames are filtered out — e.g. a vitest
+// internal timer created between tests and attributed to the fallback owner.
+const SOURCE_POSITION = /:\d+:\d+\)?$/
+
 export function hasLocatableFrame(filteredStack: string): boolean {
   const firstFrame = filteredStack.split('\n').find(line => line.trim().length > 0)
   if (!firstFrame) return false
-  if (firstFrame.trimEnd().endsWith('(<anonymous>)')) return false
+  if (!SOURCE_POSITION.test(firstFrame.trimEnd())) return false
   if (firstFrame.includes('node_modules/')) return false
   return true
 }
