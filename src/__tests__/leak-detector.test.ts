@@ -213,6 +213,18 @@ describe('hasLocatableFrame', () => {
     const stack = '    at Object.<anonymous> (src/file.ts:1:1)'
     expect(hasLocatableFrame(stack)).toBe(true)
   })
+
+  it('treats a bare file:line:col frame as locatable', () => {
+    const stack = '    at file:///project/src/file.ts:3:7'
+    expect(hasLocatableFrame(stack)).toBe(true)
+  })
+
+  it('returns false when the first frame is a V8 async marker', () => {
+    // What remains of a vitest-internal timer's stack once runner frames are
+    // filtered out.
+    const stack = '    at async Promise.all (index 0)'
+    expect(hasLocatableFrame(stack)).toBe(false)
+  })
 })
 
 describe('LeakRecord serialization', () => {
